@@ -37,8 +37,7 @@ request, context and a `research@1` output; write the clause and a note citing t
 `capture` it into a precedent library.
 
 Install by copying `skills/singapore-clause-drafting` into `.claude/skills/` or
-`.agents/skills/`, or with the [legal engineering toolkit](https://github.com/kevanwee/legal-engineering-manifesto)
-launcher, which binds it to the `drafting@1` and `capture@1` contracts.
+`.agents/skills/`.
 
 ## Related
 
