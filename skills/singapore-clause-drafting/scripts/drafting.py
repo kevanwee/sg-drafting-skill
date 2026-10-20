@@ -6,11 +6,14 @@ Standard library only. Commands:
     check RUN --draft DRAFT.md --note NOTE.md
     render RUN
     export RUN
-    capture LIBRARY RUN --approved-by NAME --evidence TEXT --date YYYY-MM-DD [--topic TEXT]
+    capture LIBRARY RUN --approved-by NAME --evidence TEXT --date YYYY-MM-DD --consent TEXT
+            --matter-terms FILE [--topic TEXT]
 
 In the drafting note, cite authorities only through markers: [[S1 at [35]]] for a supporting
 authority, [[adverse S2 at [12]]] where an adverse authority is addressed. RESEARCH.json is a
 research@1 output: its authorities and ledger are the only legal sources the draft may use.
+Capture screens everything it would copy into the library for direct identifiers and for the
+matter's known names in FILE (one per line; '#' starts a comment), and refuses on any finding.
 Exit codes: 0 ok, 1 check failed or refused, 2 usage or input error.
 """
 import argparse
@@ -19,6 +22,7 @@ import json
 import re
 import shutil
 import sys
+import unicodedata
 import uuid
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -31,6 +35,16 @@ STATUTE = re.compile(r"\b[A-Z][\w'()-]*(?:\s+(?:[A-Z][\w'()-]*|" + CONNECTOR + r
 SUPPORTING = ("supported", "qualified")
 STANDARD_LIMIT = ("A passing check shows the note cites only the supplied research at its recorded pinpoints and "
                   "addresses every adverse authority; it does not show the drafting is right or the research complete.")
+
+# Direct identifiers that never belong in a reusable precedent.
+IDENTIFIERS = {
+    "NRIC or FIN number": re.compile(r"\b[STFGM]\d{7}[A-Z]\b", re.I),
+    "UEN": re.compile(r"\b(?:\d{8,9}[A-Z]|[RST]\d{2}[A-Z]{2}\d{4}[A-Z])\b"),
+    "email address": re.compile(r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b"),
+    "telephone number": re.compile(r"(?<!\d)(?:\+65[\s-]?)?[3689]\d{3}[\s-]?\d{4}(?!\d)"),
+}
+SCREEN_LIMIT = ("Direct identifiers and listed names only. Amounts, dates and a recognisable fact pattern are "
+                "removed by generalising the clause before capture, which the approver confirms.")
 
 
 class UsageError(Exception):
@@ -214,6 +228,25 @@ class RefusedError(Exception):
     pass
 
 
+def read_terms(path):
+    """Known names and terms, one per line; an unreadable file is an error, so the screen fails closed."""
+    lines = Path(path).read_text(encoding="utf-8-sig").splitlines()
+    return [term for term in (" ".join(line.split("#", 1)[0].split()) for line in lines) if term]
+
+
+def screen_fields(fields, terms):
+    """Each finding names the field and category, never the matched text."""
+    findings = []
+    for field, text in fields.items():
+        text = unicodedata.normalize("NFKC", str(text or ""))
+        findings += [f"{field}: {label}" for label, pattern in IDENTIFIERS.items() if pattern.search(text)]
+        for number, term in enumerate(terms, 1):
+            words = r"\s+".join(map(re.escape, unicodedata.normalize("NFKC", term).split()))
+            if re.search(rf"(?<!\w){words}(?!\w)", text, re.I):
+                findings.append(f"{field}: matter term {number}")
+    return findings
+
+
 def cmd_capture(args):
     run, data = Path(args.run), load(args.run)
     result = current_check(run, data)
@@ -222,6 +255,9 @@ def cmd_capture(args):
     date.fromisoformat(args.date)
     if not args.approved_by.strip() or not args.evidence.strip():
         raise RefusedError("Capture needs the approver's name and the evidence of their approval")
+    if not args.consent.strip():
+        raise RefusedError("Capture needs the owner's consent to keep this work for reuse; approval for the matter is not consent")
+    terms = read_terms(args.matter_terms)
     library = Path(args.library)
     library.mkdir(parents=True, exist_ok=True)
     register = library / "clauses.jsonl"
@@ -231,12 +267,19 @@ def cmd_capture(args):
     if any(entry["draft_sha256"] == draft_sha for entry in entries):
         raise RefusedError("This exact draft is already in the library")
     exported = cmd_export(argparse.Namespace(run=str(run)))
+    findings = screen_fields({"topic": args.topic or data["request"], "request": data["request"],
+                              "draft_text": exported["draft_text"], "drafting_note": exported["drafting_note"],
+                              "research_ledger": json.dumps(data["research_ledger"])}, terms)
+    if findings:
+        raise RefusedError("Generalise the work before capture; the library would receive: " + "; ".join(findings))
     entry = {"entry_id": uuid.uuid4().hex, "captured_on": datetime.now(timezone.utc).isoformat(timespec="seconds"),
              "topic": args.topic or data["request"], "status": "approved-precedent", "designated_standard": False,
              "request": data["request"], "law_as_at": data["law_as_at"], "draft_text": exported["draft_text"],
              "drafting_note": exported["drafting_note"], "sources_used": exported["sources_used"],
              "adverse_addressed": exported["adverse_addressed"], "research_ledger": data["research_ledger"],
              "approval": {"actor": args.approved_by, "evidence": args.evidence, "date": args.date},
+             "retention_consent": args.consent,
+             "screen": {"status": "pass", "matter_terms": len(terms), "limit": SCREEN_LIMIT},
              "run_id": data["run_id"], "draft_sha256": draft_sha}
     with register.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
@@ -266,6 +309,8 @@ def parser():
     s.add_argument("--approved-by", required=True)
     s.add_argument("--evidence", required=True)
     s.add_argument("--date", required=True)
+    s.add_argument("--consent", required=True, help="evidence that the owner agreed to keep this work for reuse")
+    s.add_argument("--matter-terms", required=True, help="private file of the matter's names; may be empty")
     s.add_argument("--topic")
     return p
 

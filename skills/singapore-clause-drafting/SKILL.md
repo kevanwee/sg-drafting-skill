@@ -61,12 +61,27 @@ drafting achieves the objective or that the research is complete.
 
 ## Capture approved clauses
 
-Only after the responsible lawyer approves, and only with their actual decision:
-`capture <library> <run> --approved-by "<name>" --evidence "<their approval>" --date YYYY-MM-DD`.
-The library entry keeps the clause, the rendered note, the sources, the research ledger and
-the approval. It is an approved precedent for that matter, not firm standard wording; the
-playbook owner decides whether it becomes standard. Never capture on anyone's behalf, and
-never capture a draft whose check failed.
+A precedent library outlives the matter and is read on other clients' work, so capture keeps the
+drafting judgement and leaves the matter behind.
+
+1. **Consent.** Capture only after the responsible lawyer approves the clause, and only when the
+   owner has agreed that it may be kept for reuse: approval for the matter is not that consent,
+   and silence is not consent. A standing instruction in a released workflow counts; cite it.
+2. **Generalise.** Before capture, revise the clause and note to peer level: parties by their
+   defined roles (the Supplier, the Buyer), no names, amounts, dates, codenames or facts that
+   would identify the matter, and re-run `check`. Authorities stay; they are public.
+3. **Capture** with a private matter-terms file listing the matter's names (one per line,
+   outside source control; it may be empty when there are none):
+   `capture <library> <run> --approved-by "<name>" --evidence "<their approval>" --date YYYY-MM-DD
+   --consent "<their agreement to reuse>" --matter-terms <file>`.
+   Capture screens the request, topic, clause, note and ledger reference for those names and for
+   direct identifiers, and refuses on any finding without repeating the matched text. Revise and
+   check again; never edit the terms file to get past the screen.
+
+The library entry keeps the clause, the rendered note, the sources, the research ledger, the
+approval, the retention consent and the screen result. It is an approved precedent, not firm
+standard wording; the playbook owner decides whether it becomes standard. Never capture on
+anyone's behalf, and never capture a draft whose check failed.
 
 ## Boundaries
 

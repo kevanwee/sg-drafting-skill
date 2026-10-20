@@ -33,8 +33,9 @@ precedent should become standard wording.
 
 See [SKILL.md](skills/singapore-clause-drafting/SKILL.md). In short: `init` a run with the
 request, context and a `research@1` output; write the clause and a note citing through
-`[[S1 at [35]]]` markers; `check`; `export` the proposal; and after the lawyer approves,
-`capture` it into a precedent library.
+`[[S1 at [35]]]` markers; `check`; `export` the proposal; and after the lawyer approves and
+the owner agrees to reuse, generalise it and `capture` it into a precedent library. Capture
+refuses work that still contains the matter's listed names or direct identifiers.
 
 Install by copying `skills/singapore-clause-drafting` into `.claude/skills/` or
 `.agents/skills/`.

@@ -88,22 +88,42 @@ class DraftingTests(unittest.TestCase):
         (self.run_dir / "draft.md").write_text(DRAFT + "Edited after the check.\n", encoding="utf-8")
         self.assertIn("changed after the last check", self.call("export", self.run_dir, expect=2)["error"])
 
+    def capture(self, library, *extra, approver="Synthetic Partner", consent="Fixture: owner agreed to reuse",
+                terms="# Synthetic matter\nAcme Widgets Pte Ltd\n", expect=0):
+        (self.base / "terms.txt").write_text(terms, encoding="utf-8")
+        return self.call("capture", library, self.run_dir, "--approved-by", approver, "--evidence", "Fixture approval only",
+                         "--date", "2026-10-20", "--consent", consent, "--matter-terms", self.base / "terms.txt",
+                         *extra, expect=expect)
+
     def test_capture_needs_approval_and_refuses_duplicates(self):
         self.check()
         library = self.base / "library"
-        captured = self.call("capture", library, self.run_dir, "--approved-by", "Synthetic Partner",
-                             "--evidence", "Fixture approval only", "--date", "2026-10-20")
+        captured = self.capture(library)
         self.assertEqual(captured["status"], "approved-precedent")
         entry = json.loads((library / "clauses.jsonl").read_text(encoding="utf-8").splitlines()[0])
         self.assertFalse(entry["designated_standard"])
         self.assertEqual(entry["approval"]["actor"], "Synthetic Partner")
         self.assertEqual(entry["research_ledger"]["run_id"], "0" * 32)
-        again = self.call("capture", library, self.run_dir, "--approved-by", "Synthetic Partner",
-                          "--evidence", "Fixture approval only", "--date", "2026-10-20", expect=1)
-        self.assertIn("already in the library", again["error"])
-        blank = self.call("capture", self.base / "other", self.run_dir, "--approved-by", " ",
-                          "--evidence", "x", "--date", "2026-10-20", expect=1)
-        self.assertIn("approver", blank["error"])
+        self.assertEqual((entry["retention_consent"], entry["screen"]["matter_terms"]), ("Fixture: owner agreed to reuse", 1))
+        self.assertIn("already in the library", self.capture(library, expect=1)["error"])
+        self.assertIn("approver", self.capture(self.base / "other", approver=" ", expect=1)["error"])
+        self.assertIn("not consent", self.capture(self.base / "other", consent=" ", expect=1)["error"])
+
+    def test_capture_refuses_matter_details_without_echoing_them(self):
+        self.check(draft=DRAFT.replace("between the parties", "between ACME  widgets pte ltd and the Buyer"))
+        refused = self.capture(self.base / "library", expect=1)
+        self.assertIn("draft_text: matter term 1", refused["error"])
+        self.assertNotIn("acme", refused["error"].lower())
+        self.check(draft=DRAFT + "Notices to legal@example.com.\n")
+        self.assertIn("draft_text: email address", self.capture(self.base / "library", expect=1)["error"])
+        self.check()
+        topic = self.capture(self.base / "library", "--topic", "Acme Widgets Pte Ltd supply", expect=1)
+        self.assertIn("topic: matter term 1", topic["error"])
+        (self.base / "terms.txt").unlink()
+        missing = self.call("capture", self.base / "library", self.run_dir, "--approved-by", "P", "--evidence", "E",
+                            "--date", "2026-10-20", "--consent", "C", "--matter-terms", self.base / "terms.txt", expect=2)
+        self.assertEqual(missing["status"], "error")  # an unreadable terms file fails closed
+        self.assertFalse((self.base / "library" / "clauses.jsonl").exists())
 
 
 if __name__ == "__main__":
