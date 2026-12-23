@@ -29,9 +29,24 @@ from pathlib import Path
 
 # A pinpoint is whole bracketed groups and plain text, e.g. "[40]-[42]" or "s 55(1)", so "[[S2 at [12]]]" ends after "[12]".
 MARKER = re.compile(r"\[\[\s*(adverse\s+)?([A-Za-z][A-Za-z0-9_-]*)\s+at\s+((?:\[[^\[\]]*\]|[^\[\]])+?)\s*\]\]")
-CASE_CITATION = re.compile(r"\[\d{4}\]\s+(?:\d+\s+)?[A-Z]{2,}[A-Za-z()]*\s+\d+|\(\d{4}\)\s+\d+\s+[A-Z][A-Za-z()]*\s+\d+")
+# Reports and courts: "[2013] 4 SLR 193", "[1893] 1 Ch 256", "[2020] EWCA Civ 5", "(1854) 9 Exch 341".
+REPORT = r"[A-Z][A-Za-z()&.]*(?:\s+[A-Z][A-Za-z()&.]*){0,3}"
+CASE_CITATION = re.compile(rf"\[\d{{4}}\]\s+(?:\d+\s+)?{REPORT}\s+\d+|\(\d{{4}}\)\s+\d+\s+{REPORT}\s+\d+")
+CASE_NAME = re.compile(r"(?<![\w.])([A-Z][\w'’()&.-]*)\s+vs?\.?\s+([A-Z][\w'’()&-]*)")
 CONNECTOR = r"(?:of|and|the|for|in|on|to|&)"
-STATUTE = re.compile(r"\b[A-Z][\w'()-]*(?:\s+(?:[A-Z][\w'()-]*|" + CONNECTOR + r"))*\s+(?:Act|Ordinance|Regulations|Rules|Code)\b")
+WORD = r"(?!(?:Act|Ordinance|Regulations|Rules|Code)\b)[A-Z][\w'()-]*"
+WORDS = rf"\b{WORD}(?:\s+(?:{WORD}|{CONNECTOR}))*\s+"
+ACT = re.compile(WORDS + r"(?:Act|Ordinance)\b|" + WORDS + r"(?:Regulations|Rules|Code)\s+(?:19|20)\d\d\b|"
+                 r"\bRules\s+of\s+Court\b|\b(?:Penal|Civil\s+Procedure|Criminal\s+Procedure)\s+Code\b")
+# Without a year these are as often contract terms ("Site Rules") as legislation, so they are only warned about.
+PERHAPS_LEGISLATION = re.compile(WORDS + r"(?:Regulations|Rules|Code)\b(?!\s+(?:19|20)\d\d)")
+SHORT_NAMES = {"UCTA": "unfair contract terms act", "PDPA": "personal data protection act",
+               "SOGA": "sale of goods act", "CPFTA": "consumer protection (fair trading) act",
+               "IRDA": "insolvency, restructuring and dissolution act",
+               "SOPA": "building and construction industry security of payment act"}
+SHORT_NAME = re.compile(r"\b(?:" + "|".join(SHORT_NAMES) + r")\b")
+# Any other abbreviation used with a section number: "s 3 of the XYZA", "XYZA s 3".
+SHORT_WITH_SECTION = re.compile(r"\bss?\s*\d+[A-Z]*(?:\(\w+\))*\s+(?:of\s+)?(?:the\s+)?([A-Z]{3,})\b|\b([A-Z]{3,}),?\s+ss?\s*\d")
 SUPPORTING = ("supported", "qualified")
 STANDARD_LIMIT = ("A passing check shows the note cites only the supplied research at its recorded pinpoints and "
                   "addresses every adverse authority; it does not show the drafting is right or the research complete.")
@@ -75,6 +90,15 @@ def statute_name(match_text):
     return collapse(name)
 
 
+def is_short_for(short, citation):
+    """Whether an abbreviation is the known or initial-letter short form of a researched Act."""
+    if SHORT_NAMES.get(short, short.lower()) in citation:
+        return True
+    words = re.findall(r"[a-z]+", re.split(r"\bact\b", citation)[0]) + ["act"]
+    initials = ("".join(w[0] for w in words), "".join(w[0] for w in words if not re.fullmatch(CONNECTOR, w)))
+    return short.lower() in initials
+
+
 def cmd_init(args):
     run = Path(args.run)
     if (run / "run.json").exists():
@@ -108,6 +132,8 @@ def analyse(data, draft_text, note_text):
     errors, warnings = [], []
     authorities = {a["source_id"]: a for a in data["authorities"]}
     legislation = [collapse(a["citation"]).lower() for a in data["authorities"] if a.get("kind") == "legislation"]
+    cases = [re.sub(r"\bvs?\.?(?=\s)", "v", collapse(a["citation"]).lower())
+             for a in data["authorities"] if a.get("kind") != "legislation"]
     markers = []
     for match in MARKER.finditer(note_text):
         adverse, source_id, pinpoint = bool(match.group(1)), match.group(2), match.group(3)
@@ -131,10 +157,24 @@ def analyse(data, draft_text, note_text):
     for label, text in (("note", unmarked_note), ("draft", draft_text)):
         for match in CASE_CITATION.finditer(text):
             errors.append(f"{label} contains an unsourced case citation {match.group(0)!r}; cite through a research marker")
-        for match in STATUTE.finditer(text):
-            name = statute_name(match.group(0)).lower()
-            if not any(name in citation for citation in legislation):
-                errors.append(f"{label} names legislation {statute_name(match.group(0))!r} that is not in the supplied research")
+        for match in CASE_NAME.finditer(text):
+            name = collapse(f"{match.group(1)} v {match.group(2)}")
+            if not any(name.lower() in cite for cite in cases):
+                errors.append(f"{label} names a case {name!r} that is not in the supplied research; cite through a research marker")
+        acts = [statute_name(m.group(0)) for m in ACT.finditer(text)]
+        for name in acts:
+            bare = re.sub(r"\s+(?:19|20)\d\d$", "", name).lower()
+            if not any(bare in citation for citation in legislation):
+                errors.append(f"{label} names legislation {name!r} that is not in the supplied research")
+        shorts = {m.group(0) for m in SHORT_NAME.finditer(text)}
+        shorts.update(m.group(1) or m.group(2) for m in SHORT_WITH_SECTION.finditer(text))
+        for short in sorted(shorts):
+            if not any(is_short_for(short, citation) for citation in legislation):
+                errors.append(f"{label} names legislation {short!r} that is not in the supplied research")
+        for match in PERHAPS_LEGISLATION.finditer(text):
+            name = statute_name(match.group(0))
+            if not any(name.lower() in citation for citation in legislation + [a.lower() for a in acts]):
+                warnings.append(f"{label} uses {name!r}; if this is legislation it must be in the supplied research")
     if not markers:
         warnings.append("the note cites no authority; confirm that the draft needs no legal support")
     if data.get("research_coverage") != "researched":
