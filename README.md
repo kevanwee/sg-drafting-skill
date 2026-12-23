@@ -19,8 +19,11 @@ the result deterministically.
 | A pinpoint the research did not record | `[[S1 at [41]]]` when S1 was read at [40]-[42] |
 | Reliance on an authority assessed as unsupported or unresolved | Citing it as support rather than as adverse |
 | An adverse authority left unaddressed | The research marks S2 adverse; the note ignores it |
-| A case citation typed outside a marker | "[2013] SGCA 43" in prose |
-| Legislation the research does not cover | A clause naming a "Supply of Goods Act" |
+| A case citation typed outside a marker, or a case the research does not have | "[2013] SGCA 43" or "Alpha v Beta" in prose |
+| Legislation the research does not cover, including by abbreviation | A clause naming a "Supply of Goods Act", or "UCTA" |
+
+"Rules", "Regulations" or a "Code" without a year, such as "Site Rules", may be an ordinary contract
+term, so it gets a warning instead. Cases named without " v ", such as "Re Alpha", are not detected.
 
 Capture refuses a draft whose check failed, a draft edited after its check, a missing approver
 or approval evidence, and a draft already in the library.

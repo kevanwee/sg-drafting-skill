@@ -48,7 +48,9 @@ Use a fresh run for every revision and pass `--revises <previous run_id>`.
 Run `check <run> --draft draft.md --note note.md`. It fails when the note cites an authority
 not in the research, uses a pinpoint the research did not record, relies on an authority the
 research assessed as unsupported or unresolved, leaves an adverse authority unaddressed,
-contains a case citation outside a marker, or names legislation the research does not cover.
+contains a case citation outside a marker, or names a case or legislation the research does not
+cover, including by an abbreviation such as UCTA. It warns about "Rules", "Regulations" or a "Code"
+with no year: decide whether each is legislation. It cannot spot a case named without " v ".
 Fix the draft or note, or record an open point; never edit the research to make the check pass.
 
 `export <run>` prints the `drafting@1` result: status `proposal`, the clause, the rendered

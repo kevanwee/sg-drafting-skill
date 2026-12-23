@@ -69,6 +69,29 @@ class DraftingTests(unittest.TestCase):
         draft = DRAFT.replace("Sale of Goods Act 1979", "Supply of Goods Act")
         self.assertIn("names legislation 'Supply of Goods Act' that is not in the supplied research", self.errors(draft=draft))
 
+    def test_other_ways_of_naming_unsourced_law_are_refused(self):
+        for text in ("See [1893] 1 Ch 256.", "See [2020] EWCA Civ 5.", "See [2015] UKSC 67.", "See (1854) 9 Exch 341.",
+                     "See [2009] 3 SLR(R) 332.", "See [1980] Ch 1."):
+            with self.subTest(text):
+                self.assertIn("unsourced case citation", self.errors(note=NOTE + text))
+        for text in ("As held in Fixture Alpha v Fixture Beta, terms may be implied.", "See Alpha v. Beta."):
+            with self.subTest(text):
+                self.assertIn("names a case", self.errors(note=NOTE + text))
+        for text in ("UCTA applies.", "This follows the PDPA.", "See s 3 of the XYZA.", "See XYZA s 3.",
+                     "See the Rules of Court 2021.", "See the Penal Code.", "See the Fixture Safety Regulations 2019."):
+            with self.subTest(text):
+                self.assertIn("names legislation", self.errors(note=NOTE + text))
+
+    def test_researched_law_and_ordinary_contract_terms_are_not_refused(self):
+        for text in ("SYNTHETIC Supplier v FIXTURE Buyer is applied.", "SOGA s 55 allows this.", "See s 55 of the SOGA.",
+                     "This Agreement [2026] is between the NDA parties.", "Clause 5 prevails.",
+                     "The Sale of Goods Act 1979 and the Sale of Goods Act differ."):
+            with self.subTest(text):
+                self.assertEqual(self.check(note=NOTE + text)["status"], "pass")
+        result = self.check(draft=DRAFT + "The Supplier shall follow the Site Rules and the Code of Conduct.\n")
+        self.assertEqual(result["status"], "pass")
+        self.assertIn("draft uses 'Site Rules'", " ".join(result["warnings"]))
+
     def test_unsourced_case_citation_and_wrong_pinpoint_are_refused(self):
         joined = self.errors(note=NOTE.replace("[[S1 at [40]-[42]]]", "[2013] SGCA 43 at [101]"))
         self.assertIn("unsourced case citation '[2013] SGCA 43'", joined)
