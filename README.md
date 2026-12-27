@@ -4,6 +4,8 @@ An agent skill for drafting contract clauses under Singapore law from checked re
 drafting note whose every authority is traceable, and a precedent library for approved clauses.
 Works with Codex and Claude Code. The helper is standard-library Python 3.11+.
 
+Part of [somnoire](https://github.com/kevanwee/somnoire), a stack of skills for legal professionals.
+
 ## Why
 
 Drafting notes are where unchecked law gets into legal work. An authority is remembered
