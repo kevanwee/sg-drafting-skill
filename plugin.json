@@ -1,0 +1,10 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "sg-drafting-skill",
+  "description": "Draft a clause and drafting note from checked research only.",
+  "author": {
+    "name": "Kevan Wee"
+  },
+  "repository": "https://github.com/kevanwee/sg-drafting-skill",
+  "license": "MIT"
+}
